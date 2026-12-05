@@ -23,7 +23,23 @@ async function post(url,data,bearer){
  const response=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',
  headers:bearer?{'Content-Type':'application/json','Authorization':'Bearer '+bearer}:{'Content-Type':'application/x-www-form-urlencoded'},
  body:bearer?JSON.stringify(data):new URLSearchParams(data)});
- if(!response.ok)throw new Error('Tesla 요청 실패 HTTP '+response.status+'. 고객 정보·권한·코드 만료 여부를 확인하세요.');
+ if(!response.ok){
+ let payload={};try{payload=await response.json();}catch(e){}
+ const hints={
+ invalid_auth_code:'승인 코드가 만료됐거나 이미 사용됐습니다. 새로 로그인하세요.',
+ invalid_grant:'승인 코드 또는 갱신 토큰이 유효하지 않습니다. 새로 로그인하세요.',
+ unauthorized_client:'고객 ID와 고객 비밀번호 조합을 확인하세요.',
+ invalid_client:'고객 ID와 고객 비밀번호를 확인하세요.',
+ invalid_redirect_uri:'개발자 설정의 리디렉션 주소를 확인하세요.',
+ invalid_scope:'개발자 앱에 승인된 권한을 확인하세요.',
+ invalid_request:'Tesla가 요청 형식을 거부했습니다.',
+ invalid_token:'토큰이 유효하지 않습니다.'
+ };
+ const code=typeof payload.error==='string'?payload.error:'';
+ const detail=Object.hasOwn(hints,code)?' · '+code+' · '+hints[code]:'';
+ const phase=url.includes('partner_accounts')?'Partner 도메인 등록':'토큰 발급/갱신';
+ throw new Error(phase+' 실패 HTTP '+response.status+detail);
+ }
  return response.json();
 }
 async function run(mode){
@@ -32,7 +48,7 @@ async function run(mode){
  const code=el('code').value.trim(),refresh=el('refresh').value.trim();
  if(mode==='exchange'&&!code||mode==='renew'&&!refresh){el('status').textContent='승인 코드 또는 refresh token을 입력하세요.';return;}
  document.querySelectorAll('button').forEach(b=>b.disabled=true);
- el('status').textContent='Tesla 서버 요청 중…';
+ el('status').textContent=mode==='register'?'Partner 토큰 발급 중…':'토큰 교환 중…';
  try{
  const fields={client_id:client,client_secret:secret};
  const endpoint='https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
