@@ -8,7 +8,7 @@
 <p>개인용 차량 연결을 위한 로그인 시작 페이지입니다. Tesla 계정 승인은 Tesla 로그인 화면에서 진행합니다.</p>
 <p>허용되는 출처 URL<br><code>https://sksjskdke9293.github.io</code></p>
 <p>허용되는 리디렉션 URI<br><code>https://sksjskdke9293.github.io/callback.html</code></p>
-<label for="client">Tesla 개발자 앱 Client ID</label><input id="client" autocomplete="off" spellcheck="false">
+<p>기어·속도 조회를 위해 차량 위치 권한도 요청합니다. Tesla 승인 화면에서 허용할 수 있습니다.</p><label for="client">Tesla 개발자 앱 Client ID</label><input id="client" autocomplete="off" spellcheck="false">
 <button id="login">Tesla 계정 연결</button><p id="message" role="status"></p>
 <p>승인 후 일회용 코드를 휴대폰의 로컬 토큰 교환 도구에 입력합니다. 차량 조회 및 깨우기는 Tesla 사용량 요금이 적용될 수 있습니다.</p>
 <p><a href="/.well-known/appspecific/com.tesla.3p.public-key.pem">등록용 공개키</a></p>
@@ -20,7 +20,7 @@ try{
 const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 sessionStorage.setItem('tesla-state',state);
 const url=new URL('https://auth.tesla.com/oauth2/v3/authorize');
-url.search=new URLSearchParams({client_id:client,redirect_uri:location.origin+'/callback.html',response_type:'code',scope:'openid offline_access vehicle_device_data vehicle_cmds',state,prompt:'login'}).toString();
+url.search=new URLSearchParams({client_id:client,redirect_uri:location.origin+'/callback.html',response_type:'code',scope:'openid offline_access vehicle_device_data vehicle_location vehicle_cmds',state,prompt:'login'}).toString();
 location.assign(url);
 }catch(e){document.getElementById('message').textContent='브라우저 저장소를 허용한 뒤 다시 시도하세요.';}
 };
