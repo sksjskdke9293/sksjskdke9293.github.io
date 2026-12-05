@@ -1,0 +1,67 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://fleet-auth.prd.vn.cloud.tesla.com https://fleet-api.prd.na.vn.cloud.tesla.com; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Near Key 토큰 발급</title><style>body{font:17px system-ui;background:#10191c;color:#e6f3f0;max-width:620px;margin:24px auto;padding:24px;line-height:1.6}input,textarea,button{box-sizing:border-box;width:100%;padding:14px;margin:8px 0 20px;border-radius:12px;border:1px solid #52645f;background:#20352f;color:inherit;font:inherit}button{background:#88dfc3;color:#10191c}a{color:#88dfc3}textarea{height:130px}button:disabled{opacity:.5}</style>
+<h1>Fleet API 토큰</h1><p>이 페이지에서 Tesla 서버로 직접 요청합니다. 고객 비밀번호와 토큰은 페이지를 닫으면 사라집니다.</p>
+<label for="client">고객 ID</label><input id="client" autocomplete="off" spellcheck="false">
+<label for="secret">고객 비밀번호 · Client Secret</label><input id="secret" type="password" autocomplete="off">
+<button id="register">최초 Partner 등록</button>
+<p><a href="/">Tesla 로그인 후 새 승인 코드 받기</a></p>
+<label for="code">새 승인 코드</label><input id="code" type="password" autocomplete="off">
+<button id="exchange">승인 코드로 토큰 발급</button>
+<label for="refresh">Refresh token · 갱신할 때 입력</label><input id="refresh" type="password" autocomplete="off">
+<button id="renew">토큰 갱신</button>
+<p id="status" role="status"></p>
+<section id="result" hidden>
+<p id="expires"></p><label for="access">APK에 입력할 access_token</label><textarea id="access" readonly></textarea><button id="copy">Access token 복사</button>
+<label for="newrefresh">새 refresh_token</label><textarea id="newrefresh" readonly></textarea>
+<p>갱신할 때 받은 새 refresh_token으로 기존 값을 교체하세요. 토큰을 보관하려면 아래 버튼으로 파일을 내려받으세요. 파일에는 차량 접근 권한이 있으므로 안전하게 보관하세요.</p>
+<button id="download">토큰 파일 저장</button></section>
+<script>
+const el=id=>document.getElementById(id);
+let tokens=null;
+async function post(url,data,bearer){
+ const response=await fetch(url,{method:'POST',credentials:'omit',redirect:'error',
+ headers:bearer?{'Content-Type':'application/json','Authorization':'Bearer '+bearer}:{'Content-Type':'application/x-www-form-urlencoded'},
+ body:bearer?JSON.stringify(data):new URLSearchParams(data)});
+ if(!response.ok)throw new Error('Tesla 요청 실패 HTTP '+response.status+'. 고객 정보·권한·코드 만료 여부를 확인하세요.');
+ return response.json();
+}
+async function run(mode){
+ const client=el('client').value.trim(),secret=el('secret').value.trim();
+ if(!client||!secret){el('status').textContent='고객 ID와 고객 비밀번호를 입력하세요.';return;}
+ const code=el('code').value.trim(),refresh=el('refresh').value.trim();
+ if(mode==='exchange'&&!code||mode==='renew'&&!refresh){el('status').textContent='승인 코드 또는 refresh token을 입력하세요.';return;}
+ document.querySelectorAll('button').forEach(b=>b.disabled=true);
+ el('status').textContent='Tesla 서버 요청 중…';
+ try{
+ const fields={client_id:client,client_secret:secret};
+ const endpoint='https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token';
+ const audience='https://fleet-api.prd.na.vn.cloud.tesla.com';
+ if(mode==='register'){
+ const partner=await post(endpoint,{...fields,grant_type:'client_credentials',audience,scope:'vehicle_device_data vehicle_cmds'});
+ await post(audience+'/api/1/partner_accounts',{domain:location.hostname},partner.access_token);
+ el('status').textContent='Partner 등록 성공. Tesla 로그인 후 승인 코드를 발급하세요.';
+ }else{
+ const data=mode==='renew'?{...fields,grant_type:'refresh_token',refresh_token:refresh}:
+ {...fields,grant_type:'authorization_code',code,audience,redirect_uri:location.origin+'/callback.html'};
+ const next=await post(endpoint,data);
+ if(!next.access_token)throw new Error('응답에 access_token이 없습니다.');
+ tokens=next;
+ el('access').value=next.access_token;
+ el('newrefresh').value=next.refresh_token||'';
+ el('result').hidden=false;
+ el('expires').textContent=Number.isFinite(Number(next.expires_in))?'Access token 만료 예정 '+new Date(Date.now()+Number(next.expires_in)*1000).toLocaleString():'Access token은 Tesla 정책에 따라 만료됩니다.';
+ el('status').textContent='발급 성공. Access token을 APK에 입력하세요.';
+ el('code').value='';el('refresh').value='';
+ }
+ }catch(error){el('status').textContent=error instanceof TypeError?'브라우저 연결 실패. 인터넷 또는 Tesla의 CORS 허용 여부를 확인하세요.':error.message;}
+ finally{el('secret').value='';document.querySelectorAll('button').forEach(b=>b.disabled=false);}
+}
+['register','exchange','renew'].forEach(mode=>el(mode).onclick=()=>run(mode));
+el('copy').onclick=async()=>{try{await navigator.clipboard.writeText(el('access').value);el('status').textContent='복사했습니다.';}catch(e){el('status').textContent='토큰 입력창을 길게 눌러 직접 복사하세요.';}};
+el('download').onclick=()=>{
+ if(!tokens)return;
+ const url=URL.createObjectURL(new Blob([JSON.stringify(tokens,null,2)],{type:'application/json'}));
+ const a=document.createElement('a');a.href=url;a.download='tesla-tokens.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+};
+</script></html>
