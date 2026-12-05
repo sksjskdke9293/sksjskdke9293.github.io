@@ -20,7 +20,7 @@ try{
 const state=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
 sessionStorage.setItem('tesla-state',state);
 const url=new URL('https://auth.tesla.com/oauth2/v3/authorize');
-url.search=new URLSearchParams({client_id:client,redirect_uri:location.origin+'/callback.html',response_type:'code',scope:'openid offline_access vehicle_device_data vehicle_location vehicle_cmds',state,prompt:'login'}).toString();
+url.search=new URLSearchParams({client_id:client,redirect_uri:location.origin+'/callback.html',response_type:'code',scope:'openid offline_access vehicle_device_data vehicle_location vehicle_cmds',state,prompt:'login',prompt_missing_scopes:'true',require_requested_scopes:'true'}).toString();
 location.assign(url);
 }catch(e){document.getElementById('message').textContent='브라우저 저장소를 허용한 뒤 다시 시도하세요.';}
 };
